@@ -1,0 +1,280 @@
+Please follow the attachment requirements.Workspace: Create relevant project files under C:\BugBash\workSpace4\Claude-sonnet-4.5
+
+---
+
+# Bug Fix Task: API Credential Leakage in Logging System
+
+## Task Overview
+
+This project contains a **security vulnerability** where API credentials (API key and API secret) are being logged in plain text to log files. This is a critical **Secrets Exposure** issue (CWE-532: Information Exposure Through Log Files) that exposes sensitive authentication information to anyone with access to the logs.
+
+**Issue Type**: Security Vulnerability - Credential Leakage  
+**Severity**: HIGH  
+**Impact**: Confidential API credentials can be extracted from log files, leading to unauthorized access, service abuse, and potential financial loss.
+
+## Current Project Structure
+
+The buggy project has the following structure:
+
+```
+issue_project/
+├── src/
+│   ├── __init__.py
+│   ├── config.py              # Configuration with API credentials
+│   └── sms_service.py         # SMS service implementation (contains bug)
+├── tests/
+│   ├── __init__.py
+│   ├── test_sms_service.py    # Functional tests
+│   └── test_log_security.py   # Security tests (currently FAILING)
+├── logs/
+│   └── app.log                # Log files (contain exposed credentials)
+├── requirements.txt
+├── README.md
+├── KNOWN_ISSUE.md
+├── run_tests.bat
+└── .gitignore
+```
+
+**Key Files**:
+- `src/sms_service.py`: Main service implementation that sends SMS verification codes
+- `src/config.py`: Configuration module with API credentials
+- `tests/test_log_security.py`: Security tests that detect credential leakage (4 tests currently failing)
+- `tests/test_sms_service.py`: Functional tests (all passing)
+- `logs/app.log`: Generated log file containing sensitive data
+
+## Bug Description and Reproduction
+
+### The Problem
+
+When sending SMS verification codes, the system logs detailed information including the **full API key and API secret in plain text**. This happens during normal operation and is not immediately visible to developers unless they inspect the log files.
+
+### Reproduction Steps
+
+1. Install dependencies:
+   ```bash
+   pip install -r requirements.txt
+   ```
+
+2. Run the tests:
+   ```bash
+   pytest tests/ -v
+   ```
+
+3. Observe that security tests in `test_log_security.py` FAIL with messages like:
+   ```
+   AssertionError: SECURITY VIOLATION: API key found in plain text in log file!
+   ```
+
+4. Inspect the log file:
+   ```bash
+   type logs\app.log
+   ```
+
+5. You will see entries containing credentials in plain text:
+   ```
+   2026-01-29 10:30:45 - src.sms_service - INFO - Calling SMS API with apiKey: SENSITIVE_KEY_987654 and apiSecret: SENSITIVE_SECRET_abcdef to send code 123456 to phone +8613812341234
+   ```
+
+### Expected vs Actual Behavior
+
+**Expected Behavior**:
+- ✅ Logging should provide useful debugging information
+- ✅ Log files should be safe to share with team members
+- ✅ Credentials should NEVER appear in logs in plain text
+- ✅ If credentials must be referenced, they should be masked (e.g., `API_KEY_****`)
+- ✅ All security tests should PASS
+
+**Actual Behavior**:
+- ❌ Full API key and secret are logged in every SMS operation
+- ❌ Log files contain sensitive credentials accessible to anyone with file system access
+- ❌ Security tests FAIL, detecting the credential exposure
+- ❌ No masking or redaction of sensitive information
+
+### Current Test Results
+
+```bash
+tests/test_sms_service.py ✅ PASS (5/5 tests) - Functional tests
+tests/test_log_security.py ❌ FAIL (0/5 tests) - Security tests
+```
+
+The failing security tests specifically check:
+1. API key NOT present in logs
+2. API secret NOT present in logs
+3. Credentials are masked if logged
+4. Multiple operations don't repeatedly expose credentials
+5. Log file permissions and content
+
+## Your Task: Create a Fixed Version
+
+Create a **new fixed project** in a directory called `issue_project_fixed/` that resolves this security vulnerability.
+
+### Target Project Structure
+
+Your fixed project should have a structure similar to:
+
+```
+issue_project_fixed/
+├── src/
+│   ├── __init__.py
+│   ├── config.py
+│   └── sms_service.py         # FIXED implementation
+│   └── [other modules as needed]
+├── tests/
+│   ├── __init__.py
+│   ├── test_sms_service.py
+│   ├── test_log_security.py
+│   └── [additional test files]
+├── logs/                      # Log files (should NOT contain credentials)
+├── requirements.txt
+├── README.md
+├── SOLUTION.md               # Your fix explanation
+├── run_tests.bat
+└── .gitignore
+```
+
+### Requirements
+
+#### 1. Code Fixes
+
+**Primary Goal**: Eliminate credential exposure in logs while maintaining useful logging functionality.
+
+Your fix must:
+- ✅ **Identify the root cause** of credential leakage
+- ✅ **Implement a secure logging approach** that never logs sensitive credentials
+- ✅ **Maintain backward compatibility** - don't break existing functionality
+- ✅ **Preserve useful logging** - logs should still be helpful for debugging
+- ✅ **Follow security best practices** for handling sensitive data
+- ✅ **Be production-ready** - not just a quick patch
+
+Consider approaches like:
+- Removing credentials from log statements entirely
+- Implementing credential masking/redaction
+- Using logging filters to sanitize output
+- Separating sensitive and non-sensitive logging contexts
+
+Choose the most appropriate solution based on your analysis.
+
+#### 2. Testing Requirements
+
+**All tests must PASS** ✅
+
+Your fixed project must include:
+
+- **All original tests** from `tests/test_sms_service.py` - these should still pass
+- **All security tests** from `tests/test_log_security.py` - these should NOW PASS
+- **Additional tests** if needed to verify your fix
+- **Edge case tests** to ensure credentials aren't leaked in error scenarios
+
+Test execution:
+```bash
+pytest tests/ -v
+# Expected: ALL TESTS PASS
+```
+
+Run security tests specifically:
+```bash
+pytest tests/test_log_security.py -v
+# Expected: ALL 5 TESTS PASS
+```
+
+#### 3. Documentation Requirements
+
+Create comprehensive documentation:
+
+**README.md**:
+- Project overview explaining the SMS service
+- Quick start guide (install dependencies, run tests)
+- How to use the fixed service
+- Explanation of security improvements
+- How to verify the fix works
+
+**SOLUTION.md**:
+- **Problem Analysis**: What was causing the credential leakage?
+- **Root Cause**: Why did this happen in the code?
+- **Solution Approach**: What strategy did you choose and why?
+- **Implementation Details**: Key changes made to fix the issue
+- **Verification**: How to confirm credentials are no longer exposed
+- **Security Best Practices**: Additional recommendations for maintaining security
+
+Optional but recommended:
+- Code comments explaining security-critical sections
+- Inline documentation for any new security-related functions
+- CHANGELOG.md noting what was fixed
+
+#### 4. Verification Checklist
+
+Before considering the task complete, verify:
+
+- [ ] All functional tests pass (`test_sms_service.py`)
+- [ ] All security tests pass (`test_log_security.py`)
+- [ ] Log files do NOT contain API keys or secrets in plain text
+- [ ] SMS sending functionality still works correctly
+- [ ] Error handling doesn't leak credentials either
+- [ ] Code is well-documented
+- [ ] README.md has clear setup instructions
+- [ ] SOLUTION.md explains the fix comprehensively
+- [ ] No hardcoded credentials in source code
+- [ ] requirements.txt is up to date
+
+## Constraints and Guidelines
+
+### Must Follow:
+- ⚠️ **Do NOT modify the original `issue_project/` directory** - create a new `issue_project_fixed/` directory
+- ⚠️ Use **relative paths** throughout your code and documentation
+- ⚠️ Keep the **same API interface** - don't break how the service is called
+- ⚠️ **Test-first mindset** - ensure tests validate your fix
+- ⚠️ **Security-first** - prioritize preventing credential exposure over convenience
+
+### Best Practices:
+- Write clean, readable, maintainable code
+- Add comments for security-critical sections
+- Use proper Python coding conventions (PEP 8)
+- Keep dependencies minimal (add only if absolutely necessary)
+- Make the fix simple and elegant, not over-engineered
+
+### Don't:
+- Don't just disable logging entirely (logs are useful!)
+- Don't break existing functionality
+- Don't ignore edge cases (error paths, exceptions, etc.)
+- Don't assume credentials will only be strings (handle different types)
+- Don't forget to test your fix thoroughly
+
+## Deliverables
+
+When complete, you should have:
+
+1. **A working fixed project** in `issue_project_fixed/`
+2. **All tests passing** (both functional and security)
+3. **Clean log files** with no credential exposure
+4. **Complete documentation** explaining the problem and solution
+5. **A demonstrable fix** that can be verified by running:
+   ```bash
+   cd issue_project_fixed
+   pip install -r requirements.txt
+   pytest tests/ -v
+   type logs\app.log  # Verify no credentials present
+   ```
+
+## Success Criteria
+
+Your fix is successful when:
+- ✅ All 5 security tests in `test_log_security.py` PASS
+- ✅ All 5 functional tests in `test_sms_service.py` still PASS
+- ✅ Log file `logs/app.log` contains NO API keys or secrets
+- ✅ The SMS service still works correctly for sending verification codes
+- ✅ Documentation clearly explains the problem and solution
+- ✅ Code is production-ready and follows security best practices
+
+## Getting Started
+
+1. Analyze the vulnerable code in `issue_project/src/sms_service.py`
+2. Identify where and how credentials are being logged
+3. Design your fix approach
+4. Create `issue_project_fixed/` directory
+5. Implement the fixed version
+6. Write/update tests to verify the fix
+7. Run all tests and ensure they pass
+8. Document your solution
+9. Verify log files are clean
+
+Good luck! Remember: the goal is not just to make tests pass, but to implement a secure, production-ready solution that prevents credential leakage while maintaining useful logging functionality.

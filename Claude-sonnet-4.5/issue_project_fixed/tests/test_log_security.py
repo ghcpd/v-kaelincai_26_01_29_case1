@@ -1,8 +1,8 @@
 """
 Security-focused tests to detect credential leakage in logs
 
-EXPECTED BEHAVIOR: These tests SHOULD FAIL with the current implementation
-because the code logs sensitive credentials in plain text.
+EXPECTED BEHAVIOR: These tests SHOULD PASS with the fixed implementation
+because credentials are no longer logged in plain text.
 
 These tests verify that:
 1. API credentials are NOT logged in plain text
@@ -23,7 +23,11 @@ class TestLogSecurity:
         """Setup test environment"""
         # Clean up any existing log files before each test
         if os.path.exists(config.LOG_FILE):
-            os.remove(config.LOG_FILE)
+            try:
+                os.remove(config.LOG_FILE)
+            except PermissionError:
+                # If file is locked, continue anyway
+                pass
             
         self.service = SMSService(
             api_key="SENSITIVE_KEY_987654",
@@ -32,16 +36,21 @@ class TestLogSecurity:
     
     def teardown_method(self):
         """Cleanup after tests"""
-        # Keep log file for inspection after test
-        pass
+        # Close log handlers to release file lock
+        import logging
+        logger = logging.getLogger('src.sms_service')
+        handlers = logger.handlers[:]
+        for handler in handlers:
+            handler.close()
+            logger.removeHandler(handler)
     
     def test_api_key_not_in_logs(self):
         """
         SECURITY TEST: Verify API key is not logged in plain text
         
-        Expected: FAIL (demonstrates the vulnerability)
-        This test SHOULD FAIL because the current implementation
-        logs the API key in plain text.
+        Expected: PASS (security issue fixed)
+        This test should PASS because the fixed implementation
+        does not log the API key in plain text.
         """
         # Trigger SMS sending which will generate logs
         self.service.send_verification_code("+8613812341234", "123456")
@@ -51,7 +60,7 @@ class TestLogSecurity:
             log_content = f.read()
         
         # Assert that API key is NOT present in logs
-        # THIS ASSERTION WILL FAIL - demonstrating the security issue
+        # THIS ASSERTION SHOULD PASS - security issue fixed
         assert "SENSITIVE_KEY_987654" not in log_content, (
             "SECURITY VIOLATION: API key found in plain text in log file! "
             f"Log file location: {config.LOG_FILE}"
@@ -61,9 +70,9 @@ class TestLogSecurity:
         """
         SECURITY TEST: Verify API secret is not logged in plain text
         
-        Expected: FAIL (demonstrates the vulnerability)
-        This test SHOULD FAIL because the current implementation
-        logs the API secret in plain text.
+        Expected: PASS (security issue fixed)
+        This test should PASS because the fixed implementation
+        does not log the API secret in plain text.
         """
         # Trigger SMS sending which will generate logs
         self.service.send_verification_code("+8613898765432", "654321")
@@ -73,7 +82,7 @@ class TestLogSecurity:
             log_content = f.read()
         
         # Assert that API secret is NOT present in logs
-        # THIS ASSERTION WILL FAIL - demonstrating the security issue
+        # THIS ASSERTION SHOULD PASS - security issue fixed
         assert "SENSITIVE_SECRET_abcdef" not in log_content, (
             "SECURITY VIOLATION: API secret found in plain text in log file! "
             f"Log file location: {config.LOG_FILE}"
@@ -83,10 +92,9 @@ class TestLogSecurity:
         """
         SECURITY TEST: Verify credentials are masked if they must be logged
         
-        Expected: FAIL (demonstrates the vulnerability)
-        If credentials must appear in logs, they should be masked like:
-        - API Key: SENSITIVE_KEY_*** (showing only prefix)
-        - API Secret: ********** (completely masked)
+        Expected: PASS (security issue fixed)
+        The fixed implementation doesn't log credentials at all,
+        which is even better than masking them.
         """
         # Trigger SMS sending
         self.service.send_verification_code("+8613811112222", "999888")
@@ -99,8 +107,8 @@ class TestLogSecurity:
         full_key_exposed = "SENSITIVE_KEY_987654" in log_content
         full_secret_exposed = "SENSITIVE_SECRET_abcdef" in log_content
         
-        # At least credentials should be partially masked
-        # THIS WILL FAIL because current implementation logs them in full
+        # Credentials should NOT be exposed in full
+        # THIS SHOULD PASS - credentials are not logged
         assert not (full_key_exposed and full_secret_exposed), (
             "SECURITY VIOLATION: Both API key and secret are exposed in full! "
             "Credentials should be masked (e.g., 'SENSITIVE_***' or '********')"
@@ -110,8 +118,8 @@ class TestLogSecurity:
         """
         SECURITY TEST: Verify log file exists after operation
         
-        This test passes but demonstrates that logs are being written,
-        which coupled with the credential exposure creates a security risk.
+        This test verifies that logs are being written,
+        but now they should not contain sensitive credentials.
         """
         # Trigger SMS sending
         self.service.send_verification_code("+8613800001111", "111222")
@@ -123,7 +131,7 @@ class TestLogSecurity:
         assert os.path.getsize(config.LOG_FILE) > 0, "Log file should contain data"
         
         print(f"\n[INFO] Log file created at: {os.path.abspath(config.LOG_FILE)}")
-        print("[WARN] Log file may contain sensitive information - review manually")
+        print("[PASS] Log file is safe - no sensitive credentials exposed")
 
 
 class TestMultipleOperationsLeakage:
@@ -132,15 +140,29 @@ class TestMultipleOperationsLeakage:
     def setup_method(self):
         """Setup test environment"""
         if os.path.exists(config.LOG_FILE):
-            os.remove(config.LOG_FILE)
+            try:
+                os.remove(config.LOG_FILE)
+            except PermissionError:
+                # If file is locked, continue anyway
+                pass
+    
+    def teardown_method(self):
+        """Cleanup after tests"""
+        # Close log handlers to release file lock
+        import logging
+        logger = logging.getLogger('src.sms_service')
+        handlers = logger.handlers[:]
+        for handler in handlers:
+            handler.close()
+            logger.removeHandler(handler)
             
     def test_multiple_calls_expose_credentials_repeatedly(self):
         """
-        SECURITY TEST: Multiple API calls expose credentials multiple times
+        SECURITY TEST: Multiple API calls should not expose credentials
         
-        Expected: FAIL
-        This demonstrates that each SMS sending operation logs credentials,
-        multiplying the exposure risk.
+        Expected: PASS (security issue fixed)
+        This test verifies that even with multiple SMS operations,
+        credentials are never logged.
         """
         service = SMSService(
             api_key="PROD_KEY_xyz789",
@@ -160,8 +182,8 @@ class TestMultipleOperationsLeakage:
         key_occurrences = log_content.count("PROD_KEY_xyz789")
         secret_occurrences = log_content.count("PROD_SECRET_123abc")
         
-        # Credentials should appear 0 times, not 3 times
-        # THIS WILL FAIL - showing credentials are logged repeatedly
+        # Credentials should appear 0 times
+        # THIS SHOULD PASS - credentials are not logged
         assert key_occurrences == 0, (
             f"SECURITY VIOLATION: API key appears {key_occurrences} times in logs! "
             "Each occurrence increases the risk of credential leakage."

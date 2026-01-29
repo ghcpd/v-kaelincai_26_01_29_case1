@@ -25,11 +25,10 @@ echo [3/3] Test Summary
 echo ========================================
 if %TEST_RESULT% equ 0 (
     echo All tests PASSED
-    echo Note: Security tests SHOULD FAIL to demonstrate the vulnerability
+    echo Security tests validated no credential leakage
 ) else (
     echo Some tests FAILED
-    echo Expected: Security tests should FAIL demonstrating credential leakage
-    echo Check logs/app.log to see exposed credentials
+    echo Review logs/app.log to diagnose issues
 )
 echo.
 

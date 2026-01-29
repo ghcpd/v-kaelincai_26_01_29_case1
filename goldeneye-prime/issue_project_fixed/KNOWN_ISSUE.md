@@ -5,7 +5,7 @@
 **Category**: Security > Secrets Exposure  
 **Type**: Token/Credential Leakage (CWE-532)  
 **Severity**: HIGH  
-**Status**: Intentional (For Demonstration)
+**Status**: Remediated (Documented for reference)
 
 ## Problem Description
 
@@ -87,7 +87,7 @@ Security tests in `tests/test_log_security.py` validate:
 - Credentials masked if logged
 - No repeated exposure across multiple operations
 
-The tests are designed to detect credential exposure and should fail when the vulnerability exists.
+The tests detect credential exposure and now pass after remediation.
 
 ## References
 
@@ -105,4 +105,4 @@ The tests are designed to detect credential exposure and should fail when the vu
 
 ---
 
-**Note**: This is an intentionally vulnerable codebase for security training and awareness purposes. The vulnerability is documented and tests are designed to fail, demonstrating the security issue clearly.
+**Note**: This codebase is now fixed; this document remains for historical context and training.

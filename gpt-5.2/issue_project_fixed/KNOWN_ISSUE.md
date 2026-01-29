@@ -1,15 +1,15 @@
-# Known Issue: API Credential Leakage in Logs
+# Previously Known Issue: API Credential Leakage in Logs (Fixed)
 
 ## Issue Classification
 
 **Category**: Security > Secrets Exposure  
 **Type**: Token/Credential Leakage (CWE-532)  
 **Severity**: HIGH  
-**Status**: Intentional (For Demonstration)
+**Status**: Fixed
 
 ## Problem Description
 
-The SMS service logs sensitive API credentials (API key and API secret) in plain text to log files. This occurs during the SMS sending operation when detailed logging is triggered.
+The original implementation logged sensitive API credentials (API key and API secret) in plain text to log files. This project version fixes the issue by removing credential logging and adding log redaction.
 
 ## Root Cause Analysis
 
@@ -33,7 +33,7 @@ Run security tests to see failures:
 pytest tests/test_log_security.py -v
 ```
 
-Example log output showing the vulnerability:
+Example of the vulnerable behavior (for reference):
 ```
 2026-01-29 10:30:45,123 - src.sms_service - INFO - Calling SMS API with apiKey: SENSITIVE_KEY_987654 and apiSecret: SENSITIVE_SECRET_abcdef to send code 123456 to phone +8613812341234
 ```
@@ -105,4 +105,4 @@ The tests are designed to detect credential exposure and should fail when the vu
 
 ---
 
-**Note**: This is an intentionally vulnerable codebase for security training and awareness purposes. The vulnerability is documented and tests are designed to fail, demonstrating the security issue clearly.
+**Note**: In this fixed project, the security tests are expected to pass.

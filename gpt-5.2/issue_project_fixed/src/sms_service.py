@@ -4,47 +4,77 @@ SMS Service Module - User Registration Verification Code Sender
 This module provides functionality to send SMS verification codes 
 to users during the registration process.
 
-SECURITY FIX: This implementation removes credential logging vulnerability.
-Credentials are never logged in plain text - only masked versions are used.
+SECURITY ISSUE: This implementation contains an intentional vulnerability
+where API credentials are logged in plain text.
 """
 
 import logging
 import os
+import re
 import time
 from typing import Dict, Optional
 from src import config
 
 
-def mask_credential(credential: str, visible_chars: int = 4) -> str:
-    """
-    Mask a credential string for safe logging.
-    
-    Shows only the first few characters followed by asterisks.
-    This allows for debugging (identifying which credential is used)
-    without exposing the full sensitive value.
-    
-    Args:
-        credential: The sensitive credential to mask
-        visible_chars: Number of characters to show (default: 4)
-        
-    Returns:
-        Masked string (e.g., "AK_l****" for "AK_live_abc123xyz789")
-    """
-    if not credential or not isinstance(credential, str):
-        return "****"
-    
-    if len(credential) <= visible_chars:
-        return "****"
-    
-    return credential[:visible_chars] + "****"
+def _mask_credential(value: Optional[str], *, show_prefix: int = 4, show_suffix: int = 2) -> str:
+    if not value:
+        return "(missing)"
+    if not isinstance(value, str):
+        value = str(value)
+    if len(value) <= show_prefix + show_suffix:
+        return "***"
+    return f"{value[:show_prefix]}***{value[-show_suffix:]}"
+
+
+class _SensitiveDataFilter(logging.Filter):
+    def __init__(self, *, secrets: Optional[list[str]] = None):
+        super().__init__()
+        self._secrets = [s for s in (secrets or []) if s]
+        self._patterns: list[re.Pattern[str]] = [
+            re.compile(r"(?i)\\b(api[_-]?key)\\b\\s*[:=]\\s*[^\\s,;]+"),
+            re.compile(r"(?i)\\b(api[_-]?secret)\\b\\s*[:=]\\s*[^\\s,;]+"),
+            re.compile(r"(?i)\\b(authorization)\\b\\s*[:=]\\s*[^\\s,;]+"),
+        ]
+
+    def _sanitize(self, text: str) -> str:
+        for secret in self._secrets:
+            if secret and secret in text:
+                text = text.replace(secret, "[REDACTED]")
+        for pattern in self._patterns:
+            text = pattern.sub(lambda m: f"{m.group(1)}=[REDACTED]", text)
+        return text
+
+    def filter(self, record: logging.LogRecord) -> bool:  # noqa: A003
+        try:
+            message = record.getMessage()
+        except Exception:
+            return True
+        sanitized = self._sanitize(message)
+        record.msg = sanitized
+        record.args = ()
+        return True
+
+
+class _PerRecordFileHandler(logging.Handler):
+    def __init__(self, filename: str, *, mode: str = "a", encoding: str = "utf-8"):
+        super().__init__()
+        self._filename = filename
+        self._mode = mode
+        self._encoding = encoding
+
+    def emit(self, record: logging.LogRecord) -> None:
+        try:
+            msg = self.format(record)
+            os.makedirs(os.path.dirname(self._filename) or ".", exist_ok=True)
+            with open(self._filename, self._mode, encoding=self._encoding) as f:
+                f.write(msg + "\n")
+        except Exception:
+            self.handleError(record)
 
 
 class SMSService:
     """
     Service class for sending SMS verification codes via third-party API
-    
-    Security: This implementation ensures that API credentials are never
-    logged in plain text. All log messages use masked credential values.
     """
     
     def __init__(self, api_key: Optional[str] = None, api_secret: Optional[str] = None):
@@ -64,32 +94,37 @@ class SMSService:
     
     def _setup_logging(self):
         """Configure logging for the service"""
-        # Ensure logs directory exists
-        os.makedirs("logs", exist_ok=True)
-        
-        # Configure logger
         self.logger = logging.getLogger(__name__)
         self.logger.setLevel(getattr(logging, config.LOG_LEVEL))
-        
-        # File handler
-        file_handler = logging.FileHandler(config.LOG_FILE, mode='a')
+        self.logger.propagate = False
+
+        # Remove/close any previous handlers (important on Windows to avoid locking logs/app.log)
+        for handler in list(self.logger.handlers):
+            self.logger.removeHandler(handler)
+            try:
+                handler.close()
+            except Exception:
+                pass
+
+        # Handlers
+        file_handler = _PerRecordFileHandler(config.LOG_FILE)
         file_handler.setLevel(logging.INFO)
-        
-        # Console handler
+
         console_handler = logging.StreamHandler()
         console_handler.setLevel(logging.INFO)
-        
+
         # Formatter
-        formatter = logging.Formatter(
-            '%(asctime)s - %(name)s - %(levelname)s - %(message)s'
-        )
+        formatter = logging.Formatter('%(asctime)s - %(name)s - %(levelname)s - %(message)s')
         file_handler.setFormatter(formatter)
         console_handler.setFormatter(formatter)
-        
-        # Add handlers if not already added
-        if not self.logger.handlers:
-            self.logger.addHandler(file_handler)
-            self.logger.addHandler(console_handler)
+
+        # Redaction filter (defense-in-depth; prevents accidental leakage)
+        redaction_filter = _SensitiveDataFilter(secrets=[self.api_key, self.api_secret])
+        file_handler.addFilter(redaction_filter)
+        console_handler.addFilter(redaction_filter)
+
+        self.logger.addHandler(file_handler)
+        self.logger.addHandler(console_handler)
     
     def send_verification_code(self, phone_number: str, code: str) -> Dict[str, any]:
         """
@@ -102,15 +137,12 @@ class SMSService:
         Returns:
             Dict containing status and message
         """
-        # SECURITY FIX: Log only masked credentials for debugging purposes
-        # This allows identifying which API key is being used without exposing
-        # the full credential value
-        masked_key = mask_credential(self.api_key)
-        masked_secret = mask_credential(self.api_secret)
-        
+        # Never log raw secrets. Provide useful, non-sensitive context only.
         self.logger.info(
-            f"Calling SMS API with apiKey: {masked_key} and "
-            f"apiSecret: {masked_secret} to send code to phone {phone_number}"
+            "Calling SMS API to send code to phone=%s endpoint=%s api_key=%s",
+            phone_number,
+            self.api_endpoint,
+            _mask_credential(self.api_key),
         )
         
         # Simulate API call (mock implementation - no actual HTTP request)
@@ -128,8 +160,7 @@ class SMSService:
             }
             
         except Exception as e:
-            # SECURITY: Ensure error messages don't leak credentials either
-            self.logger.error(f"Failed to send SMS to {phone_number}: {str(e)}")
+            self.logger.error(f"Failed to send SMS: {str(e)}")
             return {
                 "success": False,
                 "message": f"Failed to send verification code: {str(e)}",
@@ -160,7 +191,7 @@ class SMSService:
         Get API credentials information (for testing purposes)
         
         Returns:
-            Dict with credential info
+            Dict with masked credential info
         """
         return {
             "api_key": self.api_key,

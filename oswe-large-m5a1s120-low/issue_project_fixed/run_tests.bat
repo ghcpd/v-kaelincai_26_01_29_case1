@@ -1,9 +1,9 @@
 @echo off
-REM Windows batch script to run tests for SMS Service Security Demo
+REM Windows batch script to run tests for SMS Service (Fixed)
 REM This script installs dependencies and runs pytest
 
 echo ========================================
-echo SMS Service Security Test Runner
+echo SMS Service Security Test Runner (FIXED)
 echo ========================================
 echo.
 
@@ -25,16 +25,14 @@ echo [3/3] Test Summary
 echo ========================================
 if %TEST_RESULT% equ 0 (
     echo All tests PASSED
-    echo Note: Security tests SHOULD FAIL to demonstrate the vulnerability
+    echo Security controls are in place (no credential leakage in logs)
 ) else (
     echo Some tests FAILED
-    echo Expected: Security tests should FAIL demonstrating credential leakage
-    echo Check logs/app.log to see exposed credentials
+    echo Review logs/app.log and test failures to diagnose issues
 )
 echo.
 
 echo Log file location: %CD%\logs\app.log
-echo.
 echo To view logs, run: type logs\app.log
 echo.
 

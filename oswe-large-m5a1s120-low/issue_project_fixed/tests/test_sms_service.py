@@ -5,7 +5,6 @@ These tests verify the basic functionality of the SMS service
 and demonstrate the expected behavior.
 """
 
-import os
 import pytest
 from src.sms_service import SMSService
 

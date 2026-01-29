@@ -1,6 +1,0 @@
-__pycache__/
-*.pyc
-.logs/
-logs/*.log
-.env
-.vscode/
